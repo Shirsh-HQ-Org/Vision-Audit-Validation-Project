@@ -1,3 +1,31 @@
+[project]
+name = "vision-audit-validation-project"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "faker>=40.23.0",
+    "fastapi>=0.138.0",
+    "fitz>=0.0.1.dev2",
+    "opencv-python>=4.13.0.92",
+    "pathlib>=1.0.1",
+    "pillow>=12.2.0",
+    "playwright>=1.60.0",
+    "pyyaml>=6.0.3",
+    "ray>=2.55.1",
+    "reflex>=0.9.5.post2",
+    "weasyprint>=69.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff",
+]
+
+[tool.uv]
+package = false
+
 [tool.ruff]
 line-length = 150
 target-version = "py311"
@@ -6,7 +34,7 @@ target-version = "py311"
 select = [
     "E",
     "F",
-    "I",   # isort
+    "I",
     "UP",
     "B",
 ]
