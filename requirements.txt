@@ -1,0 +1,4 @@
+nbqa==1.9.1
+pre_commit==4.6.0
+ruff==0.12.12
+nbstripout==0.9.1

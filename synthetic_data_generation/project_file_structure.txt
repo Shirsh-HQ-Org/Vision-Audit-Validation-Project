@@ -1,0 +1,17 @@
+synthetic_audit_pipeline/
+├── config/
+│   └── default.yaml
+├── pipeline/
+│   ├── __init__.py
+│   ├── content_generator.py      # Data simulation (Faker, business rules)
+│   ├── template_renderer.py      # HTML/Jinja2 → image
+│   ├── augmentation_engine.py    # Distortions, noise, artifacts
+│   ├── background_compositor.py  # Background blending, shadows
+│   ├── database_simulator.py     # Vendor, PO, invoice DBs
+│   ├── validation_engine.py      # PASS/FAIL + reasons
+│   ├── ground_truth_generator.py # OBB, structured labels
+│   └── orchestrator.py           # Main pipeline coordinator
+├── templates/
+│   └── invoice_base.html
+├── run_pipeline.py               # Entry point
+└── requirements.txt

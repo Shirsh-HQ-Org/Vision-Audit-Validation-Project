@@ -1,0 +1,1575 @@
+# ============================================================
+#  Synthetic Audit VLM Pipeline — Default Configuration
+# ============================================================
+
+pipeline:
+  num_samples: 10          # set to 1_000_000 for full run
+  output_dir: "outputs"
+  resume: true              # skip already-generated sample IDs
+  seed: 42
+  log_level: "INFO"
+
+# ── End-to-End Tracing ────────────────────────────────────────
+# Records all function calls and parameters for debugging bad images
+tracing:
+  enabled: true             # enable/disable trace file generation
+  save_on_success: true     # save trace even for successful samples
+  save_on_failure: true     # save trace for failed samples
+  include_random_values: true   # log random values for reproducibility
+  include_timings: true     # include per-stage timing information
+  compact_format: false     # use compact JSON (no indentation)
+
+parallelism:
+  framework: "ray"              # multiprocessing | ray | sequential
+  num_workers: 2                # set to number of CPU cores or desired parallelism level
+  batch_size: 100               # samples per batch before flush
+
+# ── Document type distribution ────────────────────────────────
+document_types:
+  tax_invoice:        0.16
+  proforma_invoice:   0.05
+  credit_note:        0.05
+  debit_note:         0.02
+  recurring_invoice:  0.04
+  self_billing_invoice: 0.02
+  receipt_pos:        0.12
+  receipt_ecommerce:  0.06
+  payment_ack_receipt: 0.03
+  petty_cash_voucher: 0.03
+  purchase_order:     0.10
+  blanket_po:         0.03
+  amended_po:         0.04
+  grn:                0.07
+  delivery_challan:   0.03
+  e_way_bill:         0.02
+  airway_bill:        0.015
+  bill_of_lading:     0.015
+  bank_statement:     0.05
+  expense_claim:      0.05
+  salary_slip:        0.04
+  contract:           0.03
+  insurance_policy:   0.02
+
+# ── Taxonomy diversity controller ────────────────────────────
+diversity:
+  enabled: true
+  # Increase above 1.0 for stress-test batches; keep near 1.0 for broad realism.
+  # 1.3 gives good coverage without destroying readability
+  probability_multiplier: 1.3
+  record_all_tags: true
+  # Moderate boost for compound scenarios (not too aggressive)
+  compound_scenario_boost: 1.5
+  # Minimum diversity score (tags must be present)
+  min_tags_per_sample: 3
+
+# ── Industry distribution ─────────────────────────────────────
+industries:
+  retail:             0.20
+  manufacturing:      0.15
+  construction:       0.10
+  healthcare:         0.10
+  logistics:          0.10
+  it_services:        0.10
+  agriculture:        0.08
+  government:         0.07
+  education:          0.05
+  hospitality:        0.05
+
+# ── Language / locale distribution ───────────────────────────
+locales:
+  english_only:       0.40
+  hindi_mixed:        0.15
+  kannada_mixed:      0.08
+  tamil_mixed:        0.08
+  telugu_mixed:       0.07
+  marathi_mixed:      0.07
+  gujarati_mixed:     0.05
+  punjabi_mixed:      0.05
+  urdu_mixed:         0.05
+
+# ── Database (simulated ERP) ──────────────────────────────────
+database:
+  num_vendors: 5000
+  num_pos: 20000
+  num_grns: 18000
+  null_result_probability: 0.08   # fraction of DB queries returning nothing
+  stale_record_probability: 0.05
+
+# ── Rendering ─────────────────────────────────────────────────
+rendering:
+  dpi: 150
+  page_width_px: 1240
+  page_height_px: 1754
+  renderer: "blender"      # pil | weasyprint | playwright | blender | factory
+  num_templates: 20        # template style variants per doc type (increased)
+  font_diversity: true
+  use_balanced_renderer: true  # track and balance backend usage over dataset
+
+  # Backend weights (used when renderer=factory)
+  # Weights determine probability of selecting each backend
+  backend_weights:
+    pil: 0.40              # fast, lightweight, good for simple docs
+    weasyprint: 0.30       # production HTML/CSS, good typography
+    playwright: 0.25       # full browser, modern CSS, web screenshots
+    blender: 0.05          # photorealistic 3D (expensive, subset only)
+    playwright_blender: 0.00  # combined pipeline (very expensive)
+
+# ── Playwright Renderer ───────────────────────────────────────
+playwright:
+  viewport_scale: 2        # render at 2x then downscale for anti-aliasing
+  page_width: 1240
+  page_height: 1754
+  timeout_ms: 30000        # per-page render timeout
+  browser: "chromium"      # chromium | firefox | webkit
+  headless: true
+  # CSS style presets (randomly selected)
+  style_presets:
+    - "clean_corporate"
+    - "modern_minimal"
+    - "classic_formal"
+    - "colorful_retail"
+    - "government_plain"
+
+# ── Blender Renderer ──────────────────────────────────────────
+blender:
+  executable: "blender"    # path to blender executable
+  resolution_x: 1920
+  resolution_y: 1440
+  samples: 128             # ray tracing samples (quality vs speed)
+  use_denoiser: true       # OpenImageDenoise for faster renders
+  hdri_dir: ""             # path to HDRI environment maps (optional)
+  # Material presets for table/surface
+  table_materials:
+    - "wood"
+    - "marble"
+    - "fabric"
+    - "metal"
+    - "laminate"
+  # Enable props (pens, clips, etc.)
+  include_props: true
+  props_probability: 0.7
+
+# ── Backgrounds ───────────────────────────────────────────────
+backgrounds:
+  real_bg_dir: ""          # path to folder of real background JPEGs (optional)
+  synthetic_fallback: true
+  use_real_prob: 0.55      # if real_bg_dir is set
+  synthetic_type: "perlin" # perlin | noise | solid
+
+# ── Augmentation pipeline ─────────────────────────────────────
+augmentation:
+  enabled: true
+  # Compound sampling weights (how many aug stages to apply)
+  # Conservative weights - prioritize readability
+  compound_weights: [0.50, 0.30, 0.15, 0.05]   # P(1), P(2), P(3), P(4+)
+
+  # Stage 2 — physical condition (light touch - preserve text)
+  crumple_prob:        0.08
+  fold_prob:           0.12
+  curl_prob:           0.08
+  stain_prob:          0.10
+  stamp_prob:          0.25
+  thermal_fade_prob:   0.06
+  yellowing_prob:      0.12
+
+  # Stage 3 — handwriting / annotation
+  handwritten_correction_prob: 0.20
+  margin_annotation_prob:      0.15
+  signature_prob:              0.28
+
+  # Stage 5 — scene / perspective (moderate - preserve readability)
+  perspective_magnitude: 0.10   # reduced from 0.18
+  rotation_deg: [-15, 15]       # reduced from [-22, 22]
+
+  # Stage 6 — lighting (safe range for readability)
+  brightness_range:  [0.75, 1.25]
+  contrast_range:    [0.75, 1.25]
+  glare_prob:        0.12
+  shadow_prob:       0.15
+  color_cast_prob:   0.15
+
+  # Stage 7 — camera optics (CRITICAL: must preserve readability)
+  blur_prob:         0.12
+  blur_sigma:        [0.3, 1.2]   # reduced from [0.5, 2.5]
+  motion_blur_prob:  0.05         # reduced from 0.10
+  motion_blur_len:   [3, 8]       # reduced from [5, 15]
+  barrel_distortion_prob: 0.08
+
+  # Stage 8 — sensor (light noise only)
+  noise_prob:        0.20
+  noise_sigma:       [2, 12]      # reduced from [3, 20]
+
+  # Stage 9 — compression (range extended for budget phone simulation)
+  jpeg_quality:      [30, 95]     # 30-50 for budget phones, 55-95 for mid/flagship
+  jpeg_quality_budget: [30, 50]   # separate range for budget_smartphone tag
+  jpeg_quality_normal: [55, 95]   # normal range for mid-tier and above
+  jpeg_cascade_prob: 0.15         # reduced from 0.25
+
+  # Stage 10 — post-capture / multi-doc
+  multi_doc_frame_prob:   0.08
+  finger_occlusion_prob:  0.06
+  fax_artefact_prob:      0.02
+  partial_document_prob:  0.04
+
+# ── Ground truth ──────────────────────────────────────────────
+ground_truth:
+  format: "jsonl"           # jsonl | parquet
+  include_obb: true
+  include_field_boxes: true
+  confidence_grades: true   # CERTAIN / AMBIGUOUS / ABSENT / CORRUPT
+
+# ── Validation rules ──────────────────────────────────────────
+validation:
+  amount_tolerance_pct: 0.02
+  date_logic_checks: true
+  gstin_checksum: true
+  three_way_match: true
+  inject_failures_prob: 0.25   # fraction of samples with deliberate FAIL
+
+# ── Error injection ───────────────────────────────────────────
+error_injection:
+  typo_prob:              0.12
+  amount_mismatch_prob:   0.15
+  date_inconsistency_prob: 0.10
+  missing_field_prob:     0.18
+  conflicting_values_prob: 0.08
+  # Additional error types
+  gstin_format_error_prob: 0.06
+  duplicate_line_prob:     0.04
+  wrong_tax_rate_prob:     0.08
+
+# ── OpenCV Augmentations (comprehensive realistic effects) ────
+# All effects use OpenCV for performance. Requires cv2 to be installed.
+opencv_augmentation:
+  enabled: true
+
+  # ─── 1. Aging / Old Paper Effects ───────────────────────────
+  aging:
+    enabled: true
+    sepia_intensity: 0.5         # max intensity for sepia tone
+    yellowing_intensity: 0.3     # max yellowing intensity
+    fade_amount: 0.3             # max ink fade amount
+    uneven_intensity: 0.4        # max uneven aging intensity
+    burn_intensity: 0.5          # max burnt edge intensity
+    bleach_intensity: 0.4        # max sun bleaching intensity
+
+  # Probability-based triggers (0.0-1.0)
+  sepia_prob: 0.05
+  cv_yellowing_prob: 0.08
+  faded_ink_prob: 0.06
+  uneven_aging_prob: 0.05
+  burnt_edges_prob: 0.02
+  sun_bleaching_prob: 0.04
+
+  # ─── 2. Liquid Damage Effects ───────────────────────────────
+  liquid_damage:
+    enabled: true
+    max_stains: 2                # max coffee/tea stains
+    tea_intensity: 0.3           # max tea stain intensity
+    water_intensity: 0.4         # max water damage intensity
+    bleed_amount: 2              # max ink bleed pixels
+    max_marks: 2                 # max tide marks
+    max_droplets: 5              # max water droplets
+
+  cv_coffee_stain_prob: 0.06
+  tea_stain_prob: 0.04
+  cv_water_damage_prob: 0.03
+  cv_ink_bleeding_prob: 0.05
+  tide_marks_prob: 0.03
+  droplet_marks_prob: 0.02
+
+  # ─── 3. Physical Paper Damage ───────────────────────────────
+  physical_damage:
+    enabled: true
+    max_creases: 3               # max crease lines
+    wrinkle_intensity: 0.3       # max wrinkle intensity
+    max_scratches: 5             # max scratch lines
+
+  cv_creases_prob: 0.08
+  cv_wrinkles_prob: 0.06
+  torn_edges_prob: 0.02
+  scratches_prob: 0.05
+  tape_marks_prob: 0.04
+  staple_marks_prob: 0.06
+
+  # ─── 4. Dirt / Environmental Effects ────────────────────────
+  dirt_environmental:
+    enabled: true
+    dust_density: 0.002          # max dust particle density
+    max_fingerprints: 2          # max fingerprint marks
+    smoke_intensity: 0.3         # max smoke residue intensity
+    max_rust_spots: 3            # max rust transfer spots
+
+  cv_dust_prob: 0.08
+  fingerprints_prob: 0.05
+  smoke_residue_prob: 0.02
+  rust_transfer_prob: 0.03
+
+  # ─── 5. Scanning / Printing Artifacts ───────────────────────
+  scanning_artifacts:
+    enabled: true
+    noise_intensity: 0.05        # max scanner noise intensity
+    num_bands: 5                 # max vertical bands
+    sp_density: 0.005            # max salt-pepper noise density
+    ghost_offset: 5              # max double-scan ghost offset
+    illumination_intensity: 0.3  # max uneven illumination
+
+  cv_scanner_noise_prob: 0.08
+  vertical_banding_prob: 0.04
+  salt_pepper_prob: 0.05
+  double_scan_prob: 0.02
+  uneven_illumination_prob: 0.06
+
+  # ─── 6. Geometric Distortions ───────────────────────────────
+  geometric:
+    enabled: true
+    perspective_magnitude: 0.1   # max perspective warp
+    barrel_k: 0.1                # max barrel distortion coefficient
+    pincushion_k: 0.1            # max pincushion coefficient
+    wave_amplitude: 5            # wave distortion amplitude
+    wave_frequency: 0.02         # wave distortion frequency
+
+  cv_perspective_prob: 0.05      # use OpenCV perspective (additional to PIL)
+  cv_barrel_prob: 0.04
+  pincushion_prob: 0.03
+  wave_distortion_prob: 0.02
+
+  # ─── 7. Texture Effects ─────────────────────────────────────
+  texture:
+    enabled: true
+    grain_intensity: 0.1         # max paper grain intensity
+    line_spacing: 30             # notebook line spacing
+
+  paper_grain_prob: 0.10
+  notebook_lines_prob: 0.02
+
+  # ─── 8. Ink / Writing Effects ───────────────────────────────
+  ink_effects:
+    enabled: true
+    break_probability: 0.1       # max broken ink probability
+
+  broken_ink_prob: 0.04
+  pencil_smear_prob: 0.03
+
+  # ─── 9. Environmental Lighting ──────────────────────────────
+  lighting:
+    enabled: true
+    flash_intensity: 0.5         # max flash hotspot intensity
+
+  flash_reflection_prob: 0.05
+  shadow_casting_prob: 0.06
+  ambient_shift_prob: 0.08
+
+  # ─── 10. Camera Capture Simulation ──────────────────────────
+  camera:
+    enabled: true
+    aberration_shift: 2          # max chromatic aberration shift
+    iso_level: 1600              # max ISO for noise
+
+  smartphone_capture_prob: 0.05
+  chromatic_aberration_prob: 0.04
+  depth_blur_prob: 0.03
+  iso_noise_prob: 0.06
+
+  # ─── 11. Edge-Based Effects ─────────────────────────────────
+  edge_effects:
+    enabled: true
+    dark_intensity: 0.3          # max dark edge intensity
+    fade_size: 50                # max feathered border size
+
+  dark_edges_prob: 0.06
+  feathered_borders_prob: 0.03
+
+  # ─── 12. OCR-Specific Augmentations ─────────────────────────
+  ocr_augmentations:
+    enabled: true
+    erosion_size: 1              # character erosion kernel size
+    dilation_size: 1             # character dilation kernel size
+    max_occlusions: 3            # max random occlusions
+    bleed_intensity: 0.15        # max background bleed intensity
+
+  character_breakage_prob: 0.04
+  character_thickening_prob: 0.03
+  random_occlusions_prob: 0.02
+  background_bleed_prob: 0.05
+
+  # ─── 13. Advanced Procedural Effects ────────────────────────
+  procedural:
+    enabled: true
+    fractal_intensity: 0.3       # max fractal damage intensity
+    max_cracks: 5                # max crack pattern lines
+
+  fractal_damage_prob: 0.03
+  crack_patterns_prob: 0.02
+
+  # ─── 14. Physical Capture Simulation ────────────────────────
+  # Advanced effects from Physical Capture Taxonomy
+  physical_capture:
+    enabled: true
+    hdr_ghosting_offset: 3           # max HDR ghost offset pixels
+    bokeh_edge_sigma: 6              # max bokeh blur sigma at edges
+    typewriter_jitter: 2             # max typewriter character jitter
+    plastic_sleeve_crinkle: 0.3      # max plastic sleeve crinkle intensity
+    condensation_drops: 15           # max condensation droplets
+    fluorescent_bands: 3             # max fluorescent flicker bands
+    newtons_rings_count: 2           # max Newton's ring interference patterns
+    moire_frequency: 0.05            # moiré pattern frequency
+    moire_angle: 15                  # moiré pattern angle degrees
+
+  hdr_ghosting_prob: 0.03            # HDR merge ghosting (smartphone)
+  bokeh_edge_blur_prob: 0.04         # portrait mode bokeh at edges
+  open_lid_scan_prob: 0.05           # flatbed scan with lid not closed
+  typewriter_print_prob: 0.02        # typewriter printing simulation
+  plastic_sleeve_prob: 0.04          # document in plastic sleeve/poly bag
+  condensation_prob: 0.02            # water condensation under cover
+  binder_clip_shadow_prob: 0.06      # binder/bulldog/paper clip shadow
+  fluorescent_flicker_prob: 0.04     # horizontal banding from tube lights
+  newtons_rings_prob: 0.02           # interference from lamination
+  moire_pattern_prob: 0.03           # moiré from scanning halftone
+  inkjet_head_failure_prob: 0.05     # missing print lines from clogged heads
+  lamination_glare_prob: 0.06        # specular reflection on laminated surface
+  condensation_fogging_prob: 0.03    # humidity fog on lens/surface
+  rural_dust_prob: 0.05              # rural/agricultural dust environment
+  warehouse_lighting_prob: 0.05      # warehouse sodium/dim lighting
+
+# ── SVG Template Library ──────────────────────────────────────
+# Real document elements (logos, watermarks, stamps, letterheads)
+template_library:
+  enabled: true
+
+  # Logo generation settings
+  logos:
+    enabled: true
+    cache_size: 100              # number of logos to cache
+    types:
+      text_based: 0.35           # company name as logo
+      geometric: 0.30            # abstract geometric shapes
+      monogram: 0.20             # initials-based logo
+      icon_based: 0.15           # industry-relevant icons
+    color_schemes:
+      - ["#1a365d", "#2b6cb0"]   # professional blue
+      - ["#1c4532", "#38a169"]   # corporate green
+      - ["#742a2a", "#c53030"]   # business red
+      - ["#44337a", "#805ad5"]   # modern purple
+      - ["#2d3748", "#718096"]   # neutral gray
+
+  # Watermark settings
+  watermarks:
+    enabled: true
+    types:
+      diagonal_text: 0.50        # angled text watermark
+      tiled: 0.25                # repeated pattern
+      centered: 0.25             # single centered mark
+    opacity_range: [0.05, 0.15]
+    text_options: ["COPY", "DUPLICATE", "DRAFT", "SAMPLE", "ORIGINAL", "CONFIDENTIAL"]
+
+  # Stamp simulation
+  stamps:
+    enabled: true
+    cache_size: 50
+    types:
+      round: 0.40                # circular stamps
+      rectangular: 0.35          # rectangular stamps
+      oval: 0.25                 # oval stamps
+    ink_colors:
+      - [0, 0, 255]              # blue
+      - [255, 0, 0]              # red
+      - [0, 128, 0]              # green
+      - [128, 0, 128]            # purple
+    wear_probability: 0.4        # apply ink wear effects
+    rotation_range: [-15, 15]    # degrees
+
+  # Letterhead styles
+  letterheads:
+    enabled: true
+    styles:
+      corporate: 0.35            # formal corporate style
+      minimal: 0.25              # clean minimal
+      traditional: 0.25          # traditional Indian business
+      modern: 0.15               # modern startup style
+
+# ── Regional Font Manager ─────────────────────────────────────
+# Indian regional language support and handwriting simulation
+font_manager:
+  enabled: true
+
+  # Regional language fonts
+  regional_fonts:
+    hindi:
+      fonts: ["Mangal", "Nirmala UI", "Devanagari MT"]
+      script: "Devanagari"
+      probability: 0.20
+    tamil:
+      fonts: ["Latha", "Nirmala UI", "Tamil MN"]
+      script: "Tamil"
+      probability: 0.10
+    telugu:
+      fonts: ["Gautami", "Nirmala UI", "Telugu MN"]
+      script: "Telugu"
+      probability: 0.08
+    kannada:
+      fonts: ["Tunga", "Nirmala UI", "Kannada MN"]
+      script: "Kannada"
+      probability: 0.08
+    marathi:
+      fonts: ["Mangal", "Nirmala UI"]
+      script: "Devanagari"
+      probability: 0.07
+    gujarati:
+      fonts: ["Shruti", "Nirmala UI", "Gujarati MT"]
+      script: "Gujarati"
+      probability: 0.05
+    punjabi:
+      fonts: ["Raavi", "Nirmala UI"]
+      script: "Gurmukhi"
+      probability: 0.05
+    bengali:
+      fonts: ["Vrinda", "Nirmala UI", "Bangla MN"]
+      script: "Bengali"
+      probability: 0.05
+    urdu:
+      fonts: ["Jameel Noori Nastaleeq", "Nirmala UI"]
+      script: "Arabic"
+      probability: 0.05
+
+  # Handwriting simulation
+  handwriting:
+    enabled: true
+    styles:
+      casual: 0.35               # informal quick writing
+      neat: 0.30                 # careful neat handwriting
+      rushed: 0.20               # hasty scribbled text
+      formal: 0.15               # formal signature style
+    pen_types:
+      ballpoint: 0.45            # standard ballpoint
+      gel: 0.25                  # gel ink pen
+      fountain: 0.15             # fountain pen
+      pencil: 0.15               # pencil marks
+    variation_level: [0.3, 0.7]  # character variation range
+    connection_probability: 0.4  # probability of connected characters
+
+# ── Physical Artifact Simulator ───────────────────────────────
+# Simulates physical document artifacts
+artifact_simulator:
+  enabled: true
+
+  # Staple marks
+  staples:
+    enabled: true
+    probability: 0.08
+    positions: ["top_left", "top_center", "top_right"]
+    rust_probability: 0.3
+    rust_intensity_range: [0.1, 0.4]
+
+  # Paper clips
+  paper_clips:
+    enabled: true
+    probability: 0.06
+    types:
+      standard: 0.50             # regular paper clip
+      binder: 0.30               # binder clip
+      bulldog: 0.20              # bulldog clip
+    positions: ["top", "side"]
+    shadow_opacity: 0.3
+
+  # Hole punches
+  hole_punches:
+    enabled: true
+    probability: 0.05
+    patterns:
+      two_hole: 0.60
+      three_hole: 0.30
+      four_hole: 0.10
+    reinforcement_probability: 0.3
+
+  # Ink bleeding (based on paper weight)
+  ink_bleeding:
+    enabled: true
+    probability: 0.04
+    paper_weights:
+      thin: {weight_range: [40, 60], bleed_factor: 0.8}
+      standard: {weight_range: [60, 90], bleed_factor: 0.3}
+      thick: {weight_range: [90, 120], bleed_factor: 0.1}
+
+  # Liquid stains
+  liquid_stains:
+    enabled: true
+    coffee_prob: 0.03
+    tea_prob: 0.02
+    water_prob: 0.02
+    oil_prob: 0.01
+    max_stains: 2
+
+  # Fold and crease marks
+  folds:
+    enabled: true
+    probability: 0.10
+    types:
+      horizontal: 0.35           # letter fold
+      vertical: 0.25             # column fold
+      diagonal: 0.20             # corner fold
+      tri_fold: 0.20             # tri-fold envelope
+
+  # Tape marks
+  tape_marks:
+    enabled: true
+    probability: 0.04
+    types:
+      clear: 0.50
+      masking: 0.30
+      duct: 0.10
+      correction: 0.10
+    age_yellowing: true
+
+# ── Temporal & Regional Variations ────────────────────────────
+# Era-based formats, fiscal year, seasonal variations
+temporal_regional:
+  enabled: true
+
+  # Era-based document formats
+  eras:
+    pre_gst:
+      date_range: ["2010-01-01", "2017-06-30"]
+      probability: 0.10
+      features: ["vat", "service_tax", "excise", "tin_number"]
+    gst_transition:
+      date_range: ["2017-07-01", "2018-03-31"]
+      probability: 0.05
+      features: ["provisional_gstin", "transition_credit", "mixed_regime"]
+    e_invoicing:
+      date_range: ["2020-10-01", null]
+      probability: 0.25
+      features: ["irn", "qr_code", "einvoice_ack"]
+    standard_gst:
+      date_range: ["2018-04-01", "2020-09-30"]
+      probability: 0.60
+      features: ["gstin", "hsn_sac", "igst_cgst_sgst"]
+
+  # Fiscal year handling
+  fiscal_year:
+    enabled: true
+    start_month: 4               # April
+    end_month: 3                 # March
+    boundary_edge_cases: true    # Generate documents near FY boundaries
+    boundary_probability: 0.15
+
+  # Seasonal variations
+  seasonal:
+    enabled: true
+    diwali:
+      months: [10, 11]           # October-November
+      probability: 0.15
+      features: ["bulk_orders", "gift_invoices", "special_discounts"]
+    holi:
+      months: [2, 3]
+      probability: 0.08
+      features: ["color_products", "festival_packaging"]
+    monsoon:
+      months: [7, 8, 9]
+      probability: 0.20
+      features: ["water_damage", "humidity_effects", "delayed_delivery"]
+    summer:
+      months: [4, 5, 6]
+      probability: 0.15
+      features: ["ac_products", "summer_sales", "heat_damage"]
+
+  # State-specific formats (10 Indian states)
+  state_formats:
+    enabled: true
+    states:
+      maharashtra:
+        code: "27"
+        weight_units: ["kg", "quintal"]
+        local_taxes: ["lbt", "octroi_legacy"]
+      gujarat:
+        code: "24"
+        weight_units: ["kg", "maund"]
+        local_taxes: []
+      karnataka:
+        code: "29"
+        weight_units: ["kg", "seer"]
+        local_taxes: ["entry_tax_legacy"]
+      tamil_nadu:
+        code: "33"
+        weight_units: ["kg", "tola"]
+        local_taxes: []
+      delhi:
+        code: "07"
+        weight_units: ["kg"]
+        local_taxes: []
+      uttar_pradesh:
+        code: "09"
+        weight_units: ["kg", "quintal", "maund"]
+        local_taxes: []
+      rajasthan:
+        code: "08"
+        weight_units: ["kg", "maund", "seer"]
+        local_taxes: []
+      west_bengal:
+        code: "19"
+        weight_units: ["kg", "seer"]
+        local_taxes: []
+      andhra_pradesh:
+        code: "37"
+        weight_units: ["kg", "tola"]
+        local_taxes: []
+      telangana:
+        code: "36"
+        weight_units: ["kg"]
+        local_taxes: []
+
+  # Alternate calendars
+  alternate_calendars:
+    enabled: true
+    vikram_samvat:
+      probability: 0.05
+      regions: ["gujarat", "rajasthan", "uttar_pradesh"]
+    hijri:
+      probability: 0.02
+      regions: ["kerala", "west_bengal", "uttar_pradesh"]
+    tamil_calendar:
+      probability: 0.02
+      regions: ["tamil_nadu"]
+
+# ── Anomaly & Fraud Injection ─────────────────────────────────
+# Fraud patterns and inter-document inconsistencies
+anomaly_injector:
+  enabled: true
+
+  # Fraud patterns (for training fraud detection)
+  fraud_patterns:
+    enabled: true
+    overall_probability: 0.08    # probability of any fraud pattern
+
+    duplicate_invoice:
+      probability: 0.15          # within fraud samples
+      variation: ["same_number", "sequential", "date_offset"]
+    round_trip_billing:
+      probability: 0.10
+      features: ["circular_vendors", "matching_amounts"]
+    shell_company:
+      probability: 0.08
+      indicators: ["minimal_gstin_history", "single_transaction", "generic_address"]
+    inflated_pricing:
+      probability: 0.12
+      deviation_range: [1.5, 3.0]  # price inflation factor
+    split_invoice:
+      probability: 0.15
+      threshold: 200000          # split to avoid audit threshold
+    backdated_invoice:
+      probability: 0.10
+      backdate_days_range: [30, 180]
+    altered_amount:
+      probability: 0.08
+      alteration_types: ["digit_change", "decimal_shift", "zero_append"]
+    kickback_indicator:
+      probability: 0.07
+      patterns: ["round_numbers", "consultant_fees", "commission_heavy"]
+
+  # Inter-document inconsistencies
+  inconsistencies:
+    enabled: true
+    probability: 0.10
+
+    types:
+      po_invoice_mismatch:
+        probability: 0.25
+        fields: ["quantity", "rate", "delivery_date"]
+      invoice_grn_mismatch:
+        probability: 0.25
+        fields: ["quantity", "condition", "receipt_date"]
+      date_sequence_violation:
+        probability: 0.20
+        scenarios: ["invoice_before_po", "grn_before_invoice"]
+      vendor_master_mismatch:
+        probability: 0.15
+        fields: ["address", "gstin", "bank_details"]
+      amount_tolerance_breach:
+        probability: 0.15
+        tolerance_pct: 2.0
+
+  # Partial document generation
+  partial_documents:
+    enabled: true
+    probability: 0.05
+
+    types:
+      page_missing: 0.30         # multi-page document with missing page
+      truncated: 0.25            # document cut off
+      cropped: 0.25              # edges cropped out
+      torn: 0.20                 # torn section missing
+
+# ── Industry-Specific Schemas ─────────────────────────────────
+# Domain-specific fields and calculations
+industry_schema:
+  enabled: true
+
+  # Construction industry
+  construction:
+    enabled: true
+    features:
+      running_account_bills: true
+      retention_money: true
+      dlp_tracking: true          # Defect Liability Period
+      mobilization_advance: true
+      measurement_books: true
+    retention_percentage: [5, 10]
+    dlp_months: [12, 24, 36]
+    measurement_units: ["sqm", "cum", "rmt", "sqft"]
+
+  # Pharma industry
+  pharma:
+    enabled: true
+    features:
+      batch_tracking: true
+      expiry_dates: true
+      cold_chain: true
+      drug_schedules: true        # Schedule H, H1, X
+      mrp_compliance: true
+    batch_format: "BATCH{YY}{MM}{SEQ}"
+    schedules: ["H", "H1", "X", "G", "C", "C1"]
+    storage_conditions: ["room_temp", "cool_dry", "refrigerated", "frozen"]
+
+  # Agriculture industry
+  agriculture:
+    enabled: true
+    features:
+      moisture_deduction: true
+      grade_premium: true
+      mandi_cess: true
+      fci_procurement: true
+      apmc_format: true
+    moisture_deduction_rates:
+      wheat: {standard: 12, max: 17, rate_per_pct: 0.75}
+      rice: {standard: 14, max: 18, rate_per_pct: 0.80}
+      cotton: {standard: 8, max: 12, rate_per_pct: 1.0}
+    grade_premiums:
+      FAQ: 0.0
+      A: 2.0
+      B: -3.0
+      C: -7.0
+    mandi_cess_rates: [0.5, 1.0, 1.5, 2.0]
+
+  # Healthcare industry
+  healthcare:
+    enabled: true
+    features:
+      hospital_charges: true
+      insurance_tpa: true
+      package_rates: true
+      consumables_tracking: true
+      doctor_fees: true
+    charge_categories:
+      - room_rent
+      - nursing_charges
+      - investigation
+      - procedure
+      - medicines
+      - consumables
+      - doctor_visit
+      - physiotherapy
+    insurance_fields: ["policy_number", "tpa_name", "pre_auth_number", "claim_number"]
+
+  # Logistics industry
+  logistics:
+    enabled: true
+    features:
+      freight_calculation: true
+      weight_volumetric: true
+      cod_handling: true
+      eway_integration: true
+      pod_tracking: true
+    freight_modes: ["road", "rail", "air", "sea", "multimodal"]
+    weight_calculation: "max(actual, volumetric)"
+    volumetric_factor: 5000      # divisor for volumetric weight
+    surcharges:
+      - fuel_surcharge
+      - handling_charge
+      - cod_charge
+      - insurance
+      - packaging
+
+  # Complex calculations
+  complex_calculations:
+    enabled: true
+    forex_conversion: true
+    rcm_scenarios: true           # Reverse Charge Mechanism
+    itc_eligibility: true         # Input Tax Credit rules
+    tds_tcs_chains: true          # TDS/TCS cascade calculations
+
+# ── Entity Graph (Relationships) ──────────────────────────────
+# Vendor, customer, product relationship management
+entity_graph:
+  enabled: true
+
+  # Vendor master
+  vendors:
+    num_vendors: 100
+    hierarchy_depth: 3            # parent-subsidiary levels
+    max_subsidiaries: 5
+    include_msme: true
+    msme_probability: 0.4
+    credit_ratings: ["AAA", "AA", "A", "BBB", "BB", "B", "C"]
+
+  # Customer master
+  customers:
+    num_customers: 200
+    b2b_probability: 0.7
+    credit_limit_range: [50000, 5000000]
+    payment_delay_probability: 0.3
+    risk_categories: ["low", "medium", "high"]
+
+  # Product catalog
+  products:
+    num_products: 300
+    categories: ["electronics", "textiles", "food", "construction", "pharma", "auto_parts"]
+    include_variants: true
+    variant_probability: 0.3
+    batch_tracked_categories: ["pharma", "food"]
+    serial_tracked_categories: ["electronics"]
+
+  # HSN hierarchy
+  hsn_hierarchy:
+    enabled: true
+    depth: 4                      # 2, 4, 6, 8 digit levels
+
+  # Transaction context
+  transaction_linking:
+    enabled: true
+    generate_related_docs: true
+    max_related_docs: 5
+
+# ── Environment Simulator ─────────────────────────────────────
+# Time-of-day, weather, and capture environment simulation
+environment_simulator:
+  enabled: true
+
+  # Time of day distribution
+  time_of_day:
+    early_morning: 0.05          # 5-7 AM
+    morning: 0.20                # 7-10 AM
+    late_morning: 0.15           # 10-12 PM
+    noon: 0.15                   # 12-2 PM
+    afternoon: 0.20              # 2-5 PM
+    evening: 0.15                # 5-7 PM
+    dusk: 0.05                   # 7-8 PM
+    night: 0.05                  # 8 PM - 5 AM
+
+  # Weather conditions
+  weather:
+    clear: 0.40
+    cloudy: 0.20
+    overcast: 0.15
+    rainy: 0.10
+    foggy: 0.05
+    dusty: 0.05
+    humid: 0.03
+    smoky: 0.02
+
+  # Capture locations
+  locations:
+    office_indoor: 0.35
+    warehouse: 0.10
+    vehicle_cabin: 0.10
+    outdoor_shade: 0.10
+    outdoor_direct: 0.05
+    shop_counter: 0.15
+    home_indoor: 0.10
+    factory_floor: 0.05
+
+  # Vehicle capture simulation
+  vehicle_capture:
+    enabled: true
+    probability: 0.10
+    vehicle_types:
+      car: 0.40
+      truck: 0.25
+      auto_rickshaw: 0.15
+      tempo: 0.15
+      delivery_bike: 0.05
+    vibration_simulation: true
+    motion_blur_simulation: true
+    dashboard_reflection: true
+
+  # Seasonal variation
+  seasonal_weather: true         # adjust weather based on month
+
+  # Lighting presets
+  lighting:
+    color_temperature_range: [2700, 7000]  # Kelvin
+    brightness_range: [0.4, 1.0]
+    contrast_range: [0.7, 1.5]
+
+# ══════════════════════════════════════════════════════════════════════
+# CONTENT ENHANCEMENT MODULES (12 Advanced Image Content Features)
+# ══════════════════════════════════════════════════════════════════════
+
+# ── 1. Print Technology Simulation ────────────────────────────────────
+# Simulates various printing technologies for realistic document appearance
+print_tech_simulator:
+  enabled: true
+
+  dot_matrix:
+    enabled: true
+    probability: 0.08
+    pin_count: [9, 24]              # 9-pin or 24-pin
+    horizontal_gap: [2, 4]          # pixels between dots
+    vertical_gap: [1, 3]
+    ink_density_range: [0.6, 0.9]
+    ribbon_fade_prob: 0.4           # faded ribbon simulation
+
+  thermal:
+    enabled: true
+    probability: 0.12
+    fade_gradient: true             # fade from top to bottom
+    fade_intensity_range: [0.1, 0.4]
+    paper_yellowing: true
+    contrast_reduction: [0.1, 0.3]
+
+  carbon_copy:
+    enabled: true
+    probability: 0.05
+    copy_numbers: [1, 2, 3]         # 1st, 2nd, 3rd copy
+    color_tints:
+      first: [255, 255, 255]        # white/original
+      second: [255, 255, 200]       # yellow
+      third: [200, 255, 200]        # green
+      fourth: [255, 200, 200]       # pink
+    blur_increase_per_copy: 0.5
+    density_reduction_per_copy: 0.15
+
+  inkjet:
+    enabled: true
+    probability: 0.15
+    banding_probability: 0.3        # horizontal banding
+    clogged_nozzle_prob: 0.1
+    overspray_intensity: [0, 0.05]
+    color_bleed_prob: 0.2
+
+  laser:
+    enabled: true
+    probability: 0.25
+    toner_distribution: "uniform"   # uniform | patchy | low
+    ghosting_probability: 0.1
+    fuser_marks_prob: 0.08
+    edge_enhancement: true
+
+  photocopy:
+    enabled: true
+    probability: 0.10
+    generation: [1, 3]              # 1st, 2nd, 3rd generation copy
+    contrast_boost_per_gen: 0.1
+    noise_increase_per_gen: 0.05
+    edge_darkening: true
+    platen_marks_prob: 0.15
+
+  franking:
+    enabled: true
+    probability: 0.06
+    colors: ["red", "blue"]
+    partial_print_prob: 0.2
+
+# ── 2. Handwriting Overlay ────────────────────────────────────────────
+# Adds realistic handwritten annotations to documents
+handwriting_overlay:
+  enabled: true
+
+  margin_calculations:
+    enabled: true
+    probability: 0.15
+    positions: ["left_margin", "right_margin", "bottom"]
+    ink_colors: ["blue", "black", "red"]
+
+  strikethroughs:
+    enabled: true
+    probability: 0.10
+    styles: ["single_line", "double_line", "wavy", "cross"]
+
+  whiteout:
+    enabled: true
+    probability: 0.06
+    show_original_faint: 0.3        # prob of seeing original through whiteout
+    handwritten_over: 0.5           # prob of handwriting over whiteout
+
+  circle_amounts:
+    enabled: true
+    probability: 0.12
+    styles: ["circle", "oval", "highlight"]
+
+  checkmarks:
+    enabled: true
+    probability: 0.18
+    styles: ["check", "tick", "cross", "ok"]
+
+  initials:
+    enabled: true
+    probability: 0.15
+    positions: ["bottom_right", "margin", "near_total"]
+
+  verified_stamps:
+    enabled: true
+    probability: 0.08
+
+# ── 3. Indian Stamps and Seals ────────────────────────────────────────
+# Generates authentic Indian business stamps
+indian_stamps:
+  enabled: true
+
+  company_oval:
+    enabled: true
+    probability: 0.20
+    include_gstin: 0.7
+    include_address: 0.5
+
+  round_stamp:
+    enabled: true
+    probability: 0.15
+    types: ["company", "department", "approved"]
+
+  rectangular:
+    enabled: true
+    probability: 0.12
+    types: ["received", "paid", "cancelled", "duplicate"]
+
+  revenue_stamp:
+    enabled: true
+    probability: 0.08
+    denominations: [1, 5, 10, 20, 50, 100]
+    cancelled: 0.9                  # probability stamp is cancelled
+
+  notary_emboss:
+    enabled: true
+    probability: 0.03
+    raised_effect: true
+
+  bank_stamp:
+    enabled: true
+    probability: 0.05
+    types: ["clearing", "deposited", "credited"]
+
+  ink_colors:
+    blue: 0.40
+    red: 0.25
+    purple: 0.15
+    black: 0.15
+    green: 0.05
+
+  ink_quality:
+    fresh: 0.30
+    normal: 0.45
+    faded: 0.15
+    smudged: 0.10
+
+# ── 4. Multi-Document Composition ─────────────────────────────────────
+# Creates realistic multi-document scenes
+multi_document_compositor:
+  enabled: true
+
+  stapled_stack:
+    enabled: true
+    probability: 0.10
+    max_pages: 4
+    staple_positions: ["top_left", "top_center", "double_left"]
+    show_underlying: true           # show edges of underlying pages
+
+  clipped_bundle:
+    enabled: true
+    probability: 0.08
+    clip_types: ["paper_clip", "binder_clip", "bulldog"]
+    max_documents: 3
+
+  sticky_notes:
+    enabled: true
+    probability: 0.12
+    colors: ["yellow", "pink", "blue", "green", "orange"]
+    sizes: ["small", "medium", "large"]
+    handwritten_content: true
+    max_notes: 2
+
+  folder_partial:
+    enabled: true
+    probability: 0.06
+    folder_colors: ["manila", "blue", "red", "green"]
+    visible_portion: [0.6, 0.9]
+
+  clipboard:
+    enabled: true
+    probability: 0.05
+    clip_shadow: true
+
+  plastic_sleeve:
+    enabled: true
+    probability: 0.07
+    glare_probability: 0.6
+    crinkle_probability: 0.4
+
+# ── 5. QR/Barcode Variations ──────────────────────────────────────────
+# Generates QR codes and barcodes with realistic variations
+barcode_generator:
+  enabled: true
+
+  qr_codes:
+    enabled: true
+    types:
+      einvoice: 0.40                # e-invoice QR with IRN
+      upi: 0.25                     # UPI payment QR
+      url: 0.20                     # website/tracking URL
+      vcard: 0.15                   # contact information
+    error_correction: ["L", "M", "Q", "H"]
+    size_range: [80, 200]           # pixels
+
+  barcodes:
+    enabled: true
+    types:
+      code128: 0.35                 # general purpose
+      ean13: 0.25                   # product codes
+      code39: 0.20                  # alphanumeric
+      itf14: 0.10                   # shipping
+      upc: 0.10                     # retail
+    height_range: [30, 80]
+
+  damage_simulation:
+    enabled: true
+    probability: 0.20
+    types:
+      torn_corner: 0.25
+      scratched: 0.25
+      stained: 0.20
+      faded: 0.20
+      moire: 0.10
+    max_damage_intensity: 0.4
+
+  validation:
+    ensure_scannable: true          # validate QR/barcode is still readable
+    retry_on_unreadable: 3
+
+# ── 6. Realistic Data Patterns ────────────────────────────────────────
+# Generates consistent, realistic business data
+data_patterns:
+  enabled: true
+
+  vendor_fingerprints:
+    enabled: true
+    consistency_across_docs: true   # same vendor = same patterns
+    include_patterns:
+      - invoice_number_format
+      - preferred_units
+      - typical_quantities
+      - payment_terms
+      - bank_preferences
+
+  price_evolution:
+    enabled: true
+    inflation_rate_annual: [0.03, 0.08]
+    price_change_probability: 0.15
+    bulk_discount_tiers: [10, 50, 100, 500]
+
+  seasonal_quantities:
+    enabled: true
+    peak_seasons:
+      diwali: [10, 11]
+      harvest: [11, 12, 1]
+      summer: [4, 5, 6]
+    quantity_multiplier_range: [1.5, 3.0]
+
+  payment_cycles:
+    enabled: true
+    net_days: [7, 15, 30, 45, 60, 90]
+    early_payment_discount: true
+    late_payment_interest: true
+
+  gst_transitions:
+    enabled: true
+    pre_gst_probability: 0.10
+    transition_period_prob: 0.05
+
+  credit_debit_chains:
+    enabled: true
+    probability: 0.12
+    max_chain_length: 3
+
+# ── 7. Bilingual Rendering ────────────────────────────────────────────
+# Handles multilingual document content
+bilingual_renderer:
+  enabled: true
+
+  scripts:
+    devanagari:
+      enabled: true
+      probability: 0.25
+      languages: ["hindi", "marathi", "sanskrit"]
+    tamil:
+      enabled: true
+      probability: 0.10
+    telugu:
+      enabled: true
+      probability: 0.08
+    kannada:
+      enabled: true
+      probability: 0.08
+    gujarati:
+      enabled: true
+      probability: 0.06
+    bengali:
+      enabled: true
+      probability: 0.06
+    gurmukhi:
+      enabled: true
+      probability: 0.05
+    malayalam:
+      enabled: true
+      probability: 0.04
+    odia:
+      enabled: true
+      probability: 0.03
+
+  regional_numerals:
+    enabled: true
+    probability: 0.15              # use regional numerals instead of Arabic
+
+  amount_in_words:
+    enabled: true
+    regional_language: true        # amount in words in regional language
+
+  mixed_script:
+    enabled: true
+    english_technical_terms: true  # keep technical terms in English
+    transliteration_fallback: true
+
+# ── 8. Security Features ──────────────────────────────────────────────
+# Document security elements
+security_features:
+  enabled: true
+
+  microprinting:
+    enabled: true
+    probability: 0.08
+    text_options: ["ORIGINAL", "SECURITY", "VOID IF COPIED", "GENUINE"]
+    line_positions: ["border", "background", "header"]
+
+  guilloche:
+    enabled: true
+    probability: 0.06
+    patterns: ["wave", "spiral", "rosette"]
+    complexity: [3, 7]             # pattern complexity level
+
+  void_pantograph:
+    enabled: true
+    probability: 0.05
+    reveal_text: ["VOID", "COPY", "DUPLICATE", "INVALID"]
+    visibility_threshold: 0.3      # how visible in original
+
+  watermarks:
+    enabled: true
+    probability: 0.15
+    types:
+      text: 0.50                   # text watermark
+      logo: 0.30                   # company logo
+      pattern: 0.20                # decorative pattern
+    opacity_range: [0.05, 0.20]
+
+  perforations:
+    enabled: true
+    probability: 0.04
+    types: ["tear_line", "cancellation", "serial_number"]
+
+  holograms:
+    enabled: true
+    probability: 0.03
+    types: ["circular", "rectangular", "strip"]
+    shimmer_effect: true
+
+# ── 9. Photography Context ────────────────────────────────────────────
+# Scene context for document capture
+photography_context:
+  enabled: true
+
+  desk_capture:
+    enabled: true
+    probability: 0.35
+    props:
+      pen: 0.40
+      calculator: 0.20
+      coffee_cup: 0.15
+      mobile_phone: 0.15
+      stapler: 0.10
+      keyboard_partial: 0.10
+    prop_max: 2
+
+  handheld_capture:
+    enabled: true
+    probability: 0.25
+    finger_shadow: 0.60
+    thumb_visible: 0.30
+    motion_blur_slight: 0.20
+
+  shadow_effects:
+    enabled: true
+    hand_shadow: 0.15
+    phone_shadow: 0.10
+    ambient_shadows: 0.30
+
+  lighting_simulation:
+    enabled: true
+    types:
+      office_fluorescent: 0.35
+      natural_window: 0.25
+      desk_lamp: 0.20
+      mixed: 0.15
+      dim: 0.05
+
+# ── 10. Wear Storytelling ─────────────────────────────────────────────
+# Document wear patterns with physical causation
+wear_storytelling:
+  enabled: true
+
+  fold_patterns:
+    enabled: true
+    types:
+      letter_fold: 0.30            # tri-fold for envelope
+      wallet_fold: 0.20            # folded to fit wallet
+      single_horizontal: 0.25      # simple horizontal fold
+      corner_dog_ear: 0.15         # corner folded
+      accordion: 0.10              # multiple parallel folds
+
+  stain_patterns:
+    enabled: true
+    types:
+      coffee_ring: 0.25
+      tea_splash: 0.15
+      water_drop: 0.20
+      hand_oil: 0.25               # from handling
+      food: 0.10
+      ink_smear: 0.05
+
+  clip_marks:
+    enabled: true
+    probability: 0.15
+    types: ["paper_clip_indent", "binder_hole", "staple_rust"]
+
+  fade_patterns:
+    enabled: true
+    types:
+      sun_fade: 0.40               # uneven sun exposure
+      age_yellowing: 0.35          # uniform aging
+      edge_darkening: 0.25         # handling wear at edges
+
+  tear_patterns:
+    enabled: true
+    probability: 0.08
+    types:
+      corner_tear: 0.40
+      staple_removal: 0.30
+      edge_tear: 0.20
+      perforation_tear: 0.10
+
+  wear_narratives:
+    enabled: true
+    stories:
+      office_filed:                # typical office filing wear
+        probability: 0.30
+        includes: ["staple_marks", "folder_fade", "hole_punch"]
+      desk_stored:                 # kept on desk
+        probability: 0.25
+        includes: ["coffee_stain", "pen_marks", "paper_clip"]
+      wallet_carried:              # carried in wallet
+        probability: 0.15
+        includes: ["wallet_fold", "edge_wear", "hand_oil"]
+      outdoor_handled:             # used outdoors
+        probability: 0.10
+        includes: ["sun_fade", "moisture", "dirt"]
+
+# ── 11. Time Period Authenticity ──────────────────────────────────────
+# Era-specific document characteristics
+time_period_authenticity:
+  enabled: true
+
+  eras:
+    pre_1990:
+      probability: 0.02
+      print_tech: "manual"
+      features: ["typewritten", "carbon_copy", "hand_dated"]
+    1990s:
+      probability: 0.05
+      print_tech: "dot_matrix"
+      features: ["continuous_paper", "tractor_feed", "basic_format"]
+    2000s:
+      probability: 0.10
+      print_tech: "inkjet"
+      features: ["windows_fonts", "clip_art_logos", "color_headers"]
+    pre_gst:
+      probability: 0.12
+      tax_type: "vat_cst"
+      features: ["tin_number", "vat_invoice", "service_tax"]
+    gst_transition:
+      probability: 0.05
+      features: ["provisional_gstin", "mixed_format", "transition_notes"]
+    gst_era:
+      probability: 0.40
+      features: ["gstin", "hsn_sac", "cgst_sgst_igst"]
+    einvoice_era:
+      probability: 0.26
+      features: ["irn", "qr_mandatory", "digital_signature"]
+
+  auto_detect_era:
+    enabled: true                  # auto-detect based on document date
+
+  strict_authenticity: true        # prevent anachronistic features
+
+# ── 12. Field-Level Variations ────────────────────────────────────────
+# Micro-variations in document fields
+field_level_variations:
+  enabled: true
+
+  invoice_number_gaps:
+    enabled: true
+    gap_probability: 0.15
+    max_gap: 5
+    reasons: ["cancelled", "voided", "test_entry"]
+
+  date_format_drift:
+    enabled: true
+    drift_probability: 0.20
+    formats:
+      - "dd/mm/yyyy"
+      - "dd-mm-yyyy"
+      - "dd.mm.yyyy"
+      - "d-Mon-yyyy"
+
+  amount_corrections:
+    enabled: true
+    probability: 0.08
+    correction_types:
+      strikethrough: 0.40
+      whiteout: 0.25
+      overwrite: 0.25
+      margin_note: 0.10
+
+  typo_corrections:
+    enabled: true
+    probability: 0.12
+    correction_styles:
+      strikethrough_rewrite: 0.50
+      caret_insertion: 0.20
+      overwrite: 0.20
+      margin_correction: 0.10
+
+  alignment_shifts:
+    enabled: true
+    probability: 0.25
+    max_shift_px: 3
+
+  print_quality_variation:
+    enabled: true
+    probability: 0.15
+    quality_range: [0.7, 1.0]
+
+  unit_variations:
+    enabled: true
+    probability: 0.30
+    # e.g., kg, Kg, KG, Kgs, kgs all valid
+
+  abbreviation_mixing:
+    enabled: true
+    probability: 0.35
+    # e.g., Pvt. Ltd., Private Limited, P Ltd
